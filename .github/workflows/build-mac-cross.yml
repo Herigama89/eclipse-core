@@ -4,6 +4,9 @@ name: Build Mac plugins (Apple Silicon, built on Intel runner)
 # cross-compiles the arm64 plugin on an Intel Mac runner.
 on:
   push:
+    paths-ignore:
+      - 'SmartCleaner/**'
+      - '.github/workflows/smart-cleaner.yml'
   workflow_dispatch:
 
 jobs:

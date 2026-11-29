@@ -2,6 +2,9 @@ name: Build Mac plugins
 
 on:
   push:
+    paths-ignore:
+      - 'SmartCleaner/**'
+      - '.github/workflows/smart-cleaner.yml'
   workflow_dispatch:
 
 jobs:

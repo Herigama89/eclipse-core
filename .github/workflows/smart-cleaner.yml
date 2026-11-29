@@ -1,0 +1,58 @@
+name: Build Smart Cleaner (.pkg)
+
+on:
+  push:
+    paths:
+      - 'SmartCleaner/**'
+      - '.github/workflows/smart-cleaner.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: SmartCleaner
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build universal binary (Apple Silicon + Intel)
+        run: |
+          swift --version
+          set -o pipefail
+          swift build -c release --arch arm64 --arch x86_64 2>&1 | tee build.log || {
+            grep -E "error:" build.log | sort -u | head -30 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1; }
+
+      - name: Assemble Smart Cleaner.app
+        run: |
+          BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/SmartCleaner"
+          APP="payload/Smart Cleaner.app"
+          rm -rf payload
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp "$BIN" "$APP/Contents/MacOS/SmartCleaner"
+          cp Info.plist "$APP/Contents/Info.plist"
+          cp Resources/orb.mp4 "$APP/Contents/Resources/"
+          iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
+          codesign --force --deep --sign - "$APP"
+          lipo -info "$APP/Contents/MacOS/SmartCleaner"
+
+      - name: Build installer package
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
+          pkgbuild --analyze --root payload component.plist
+          plutil -replace 0.BundleIsRelocatable -bool NO component.plist
+          pkgbuild --root payload \
+                   --component-plist component.plist \
+                   --install-location /Applications \
+                   --identifier com.herigama.smartcleaner \
+                   --version "$VERSION" \
+                   "SmartCleaner-$VERSION.pkg"
+          pkgutil --payload-files "SmartCleaner-$VERSION.pkg" | head -20
+          ls -la *.pkg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartCleaner-pkg
+          path: SmartCleaner/SmartCleaner-*.pkg
