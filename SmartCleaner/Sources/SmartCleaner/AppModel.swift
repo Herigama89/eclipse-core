@@ -136,10 +136,12 @@ final class AppModel: ObservableObject {
                 freed += r.0
                 failed += r.1
             }
+            let totalFreed = freed
+            let totalFailed = failed
             await MainActor.run {
                 self.cleaning = false
-                var m = "Freed \(bytes(freed))."
-                if failed > 0 { m += " \(failed) item(s) were in use or protected and were skipped." }
+                var m = "Freed \(bytes(totalFreed))."
+                if totalFailed > 0 { m += " \(totalFailed) item(s) were in use or protected and were skipped." }
                 self.message = m
                 self.scanJunk()
             }
