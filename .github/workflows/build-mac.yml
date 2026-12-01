@@ -5,6 +5,8 @@ on:
     paths-ignore:
       - 'SmartCleaner/**'
       - '.github/workflows/smart-cleaner.yml'
+      - 'VocalBlackBox/**'
+      - '.github/workflows/vocal-blackbox.yml'
   workflow_dispatch:
 
 jobs:

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Vocal BlackBox</title>
+    <welcome file="welcome.txt" mime-type="text/plain"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="au"/>
+        <line choice="vst3"/>
+    </choices-outline>
+    <choice id="au" title="Audio Unit (Logic Pro, GarageBand)">
+        <pkg-ref id="com.herigama.vocalblackbox.au"/>
+    </choice>
+    <choice id="vst3" title="VST3">
+        <pkg-ref id="com.herigama.vocalblackbox.vst3"/>
+    </choice>
+    <pkg-ref id="com.herigama.vocalblackbox.au">au.pkg</pkg-ref>
+    <pkg-ref id="com.herigama.vocalblackbox.vst3">vst3.pkg</pkg-ref>
+</installer-gui-script>

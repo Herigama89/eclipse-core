@@ -1,0 +1,120 @@
+name: Build Vocal BlackBox
+
+on:
+  push:
+    paths:
+      - 'VocalBlackBox/**'
+      - '.github/workflows/vocal-blackbox.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VBB_VERSION: "1.0.0"
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: VocalBlackBox
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal: Apple Silicon + Intel)
+        run: cmake -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build AU + VST3
+        run: |
+          set -o pipefail
+          cmake --build build --config Release -j4 2>&1 | tee build.log || {
+            grep -E "error:|Error" build.log | grep -v warning | sort -u | head -30 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1; }
+
+      - name: Sign (ad-hoc) and check
+        run: |
+          OUT="build/VocalBlackBox_artefacts/Release"
+          ls -R "$OUT" | head -20
+          for b in "$OUT/AU/Vocal BlackBox.component" "$OUT/VST3/Vocal BlackBox.vst3"; do
+            codesign --force --deep --sign - "$b"
+            lipo -info "$b/Contents/MacOS/Vocal BlackBox"
+          done
+
+      - name: Validate the Audio Unit (auval)
+        run: |
+          OUT="build/VocalBlackBox_artefacts/Release"
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$OUT/AU/Vocal BlackBox.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -a | grep -i herigama || true
+          auval -v aufx Vbbx Hrgm | tail -25
+
+      - name: Build installer package
+        run: |
+          OUT="build/VocalBlackBox_artefacts/Release"
+          rm -rf pkgroot && mkdir -p pkgroot/au pkgroot/vst3
+          cp -R "$OUT/AU/Vocal BlackBox.component" pkgroot/au/
+          cp -R "$OUT/VST3/Vocal BlackBox.vst3" pkgroot/vst3/
+          pkgbuild --root pkgroot/au --install-location "/Library/Audio/Plug-Ins/Components" \
+                   --identifier com.herigama.vocalblackbox.au --version "$VBB_VERSION" au.pkg
+          pkgbuild --root pkgroot/vst3 --install-location "/Library/Audio/Plug-Ins/VST3" \
+                   --identifier com.herigama.vocalblackbox.vst3 --version "$VBB_VERSION" vst3.pkg
+          productbuild --distribution packaging/distribution.xml --resources packaging --package-path . \
+                       "VocalBlackBox-$VBB_VERSION-Mac.pkg"
+          mkdir -p zip && cp -R pkgroot/au/* pkgroot/vst3/* zip/ && cp README.md zip/
+          (cd zip && zip -r -y "../VocalBlackBox-$VBB_VERSION-Mac.zip" .)
+          ls -la *.pkg *.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VocalBlackBox-Mac
+          path: |
+            VocalBlackBox/VocalBlackBox-*-Mac.pkg
+            VocalBlackBox/VocalBlackBox-*-Mac.zip
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: VocalBlackBox
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build VST3
+        run: cmake --build build --config Release --parallel 4
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "build/VocalBlackBox_artefacts/Release/VST3/Vocal BlackBox.vst3"
+          New-Item -ItemType Directory -Force zip | Out-Null
+          Copy-Item -Recurse $out zip/
+          Copy-Item README.md zip/
+          Compress-Archive -Path zip/* -DestinationPath "VocalBlackBox-$env:VBB_VERSION-Windows-VST3.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VocalBlackBox-Windows
+          path: VocalBlackBox/VocalBlackBox-*-Windows-VST3.zip
+
+  release:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: vocal-blackbox-v1.0.0
+        run: |
+          ls -la dist
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Vocal BlackBox $VBB_VERSION" \
+            --notes "Tube vocal channel strip: preamp with drive, compressor, 4-band EQ, de-esser and VU meter. Mac: universal AU + VST3 installer (.pkg) or plugins (.zip). Windows: VST3 (.zip, copy to C:\\Program Files\\Common Files\\VST3)."
