@@ -19,6 +19,9 @@ public:
 
 private:
     void timerCallback() override;
+    void showSizeMenu();
+    static constexpr int kDefaultWidth = 1200, kMinWidth = 760, kMaxWidth = 2906;   // 100% = 1200 x 282
+    bool sizeReady = false;
     float scale() const { return (float) getWidth() / 4152.f; }
     juce::Point<float> toPanel(juce::Point<float> p) const { return p / scale(); }
     int knobAt(juce::Point<float> panel) const;

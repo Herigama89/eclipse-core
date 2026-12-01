@@ -1,4 +1,4 @@
-Vocal BlackBox 1.0.0 by Herigama Audio
+Vocal BlackBox 1.0.1 by Herigama Audio
 
 A tube vocal channel strip: preamp with DRIVE, LO CUT, phase and pad, a soft-knee compressor, a 4-band EQ, a de-esser and a VU meter.
 

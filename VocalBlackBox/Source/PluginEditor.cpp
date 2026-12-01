@@ -26,18 +26,38 @@ VocalBlackBoxEditor::VocalBlackBoxEditor(VocalBlackBoxProcessor& p) : AudioProce
     lastKnobV.assign(std::size(knobs), -1.f);
     lastBtn.assign(std::size(buttons), -1.f);
 
+    // read the saved size before anything else: setting limits can resize the window and would overwrite it
+    const int saved = (int) proc.apvts.state.getProperty("uiWidth", kDefaultWidth);
     setResizable(true, true);
-    setResizeLimits(1000, juce::roundToInt(1000 * kH / kW), 2906, juce::roundToInt(2906 * kH / kW));
+    setResizeLimits(kMinWidth, juce::roundToInt(kMinWidth * kH / kW), kMaxWidth, juce::roundToInt(kMaxWidth * kH / kW));
     getConstrainer()->setFixedAspectRatio(kW / kH);
-    const int w = (int) proc.apvts.state.getProperty("uiWidth", 1453);
+    const int w = juce::jlimit(kMinWidth, kMaxWidth, saved);
     setSize(w, juce::roundToInt(w * kH / kW));
+    sizeReady = true;
     lastTime = juce::Time::getMillisecondCounterHiRes();
     startTimerHz(30);
 }
 
 VocalBlackBoxEditor::~VocalBlackBoxEditor() { stopTimer(); }
 
-void VocalBlackBoxEditor::resized() { proc.apvts.state.setProperty("uiWidth", getWidth(), nullptr); }
+void VocalBlackBoxEditor::resized() {
+    if (sizeReady) proc.apvts.state.setProperty("uiWidth", getWidth(), nullptr);   // remembered with the session / preset
+}
+
+void VocalBlackBoxEditor::showSizeMenu() {
+    juce::PopupMenu m;
+    m.addSectionHeader("Window size");
+    const int pcts[] = { 75, 100, 125, 150, 200 };
+    for (int p : pcts) {
+        const int w = juce::jlimit(kMinWidth, kMaxWidth, kDefaultWidth * p / 100);
+        m.addItem(p, juce::String(p) + "%", true, std::abs(getWidth() - w) < 4);
+    }
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [safe = juce::Component::SafePointer<VocalBlackBoxEditor>(this)](int r) {
+        if (r <= 0 || safe == nullptr) return;
+        const int w = juce::jlimit(kMinWidth, kMaxWidth, kDefaultWidth * r / 100);
+        safe->setSize(w, juce::roundToInt(w * kH / kW));
+    });
+}
 
 float VocalBlackBoxEditor::vuAngle(float d) const {
     const int n = (int) std::size(vuMarksDb);
@@ -203,6 +223,7 @@ bool VocalBlackBoxEditor::overPower(juce::Point<float> p) const { return p.getDi
 
 void VocalBlackBoxEditor::mouseDown(const juce::MouseEvent& e) {
     const auto p = toPanel(e.position);
+    if (e.mods.isPopupMenu() && knobAt(p) < 0 && buttonAt(p) < 0 && !overPower(p)) { showSizeMenu(); return; }
     if (overPower(p)) {
         auto* pr = param("power"); pr->beginChangeGesture(); pr->setValueNotifyingHost(pr->getValue() > 0.5f ? 0.f : 1.f); pr->endChangeGesture();
         return;
